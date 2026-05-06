@@ -1,6 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/api';
 
+const CHAT_STORE_KEY = 'chat_assistant_history_v1';
+const CHAT_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_HISTORY_MESSAGES = 32;
+
+function cutoffTs() {
+  return Date.now() - CHAT_TTL_MS;
+}
+
+function normalizeStoredItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  const minTs = cutoffTs();
+  return rawItems
+    .filter((x) => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string' && x.content.trim())
+    .map((x) => ({
+      role: x.role,
+      content: x.content.trim(),
+      ts: Number.isFinite(Number(x.ts)) ? Number(x.ts) : Date.now(),
+    }))
+    .filter((x) => x.ts >= minTs)
+    .slice(-MAX_HISTORY_MESSAGES);
+}
+
+function toPayloadMessages(stored) {
+  return stored.slice(-MAX_HISTORY_MESSAGES).map(({ role, content }) => ({ role, content }));
+}
+
+function persistMessages(stored) {
+  try {
+    localStorage.setItem(CHAT_STORE_KEY, JSON.stringify({ items: stored }));
+  } catch {
+    // Ignore storage failures (private mode / quota).
+  }
+}
+
 function RobotIcon({ className }) {
   return (
     <svg className={className} viewBox="0 0 64 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
@@ -39,11 +73,30 @@ function RobotIcon({ className }) {
 export default function ChatAssistant() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [storedMessages, setStoredMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef(null);
 
   const name = import.meta.env.VITE_CHAT_ASSISTANT_NAME?.trim() || 'Grove';
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CHAT_STORE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const normalized = normalizeStoredItems(parsed?.items);
+      setStoredMessages(normalized);
+      setMessages(toPayloadMessages(normalized));
+      persistMessages(normalized);
+    } catch {
+      // Ignore malformed payloads and start clean.
+    }
+  }, []);
+
+  useEffect(() => {
+    persistMessages(storedMessages);
+  }, [storedMessages]);
 
   useEffect(() => {
     if (!open) return;
@@ -56,13 +109,19 @@ export default function ChatAssistant() {
     if (!text || loading) return;
     setInput('');
 
-    const userMsg = { role: 'user', content: text };
-    const pending = [...messages, userMsg];
+    const now = Date.now();
+    const userMsg = { role: 'user', content: text, ts: now };
+    const pendingStored = normalizeStoredItems([...storedMessages, userMsg]);
+    const pending = toPayloadMessages(pendingStored);
+    setStoredMessages(pendingStored);
     setMessages(pending);
     setLoading(true);
     try {
       const { reply } = await api.chat({ messages: pending });
-      setMessages([...pending, { role: 'assistant', content: reply }]);
+      const assistantMsg = { role: 'assistant', content: reply, ts: Date.now() };
+      const nextStored = normalizeStoredItems([...pendingStored, assistantMsg]);
+      setStoredMessages(nextStored);
+      setMessages(toPayloadMessages(nextStored));
     } catch (e) {
       setMessages([...pending, { role: 'assistant', content: `Something went wrong: ${e.message}`, isError: true }]);
     } finally {
@@ -73,16 +132,18 @@ export default function ChatAssistant() {
   return (
     <>
       <div className={`chat-bot-root ${open ? 'open' : ''}`}>
-        <button
-          type="button"
-          className="chat-bot-fab"
-          aria-label={open ? 'Close shopping assistant' : 'Open shopping assistant'}
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <span className="chat-bot-fab-glow" aria-hidden />
-          <RobotIcon className="chat-bot-fab-robot" />
-        </button>
+        {!open ? (
+          <button
+            type="button"
+            className="chat-bot-fab"
+            aria-label="Open shopping assistant"
+            aria-expanded={false}
+            onClick={() => setOpen(true)}
+          >
+            <span className="chat-bot-fab-glow" aria-hidden />
+            <RobotIcon className="chat-bot-fab-robot" />
+          </button>
+        ) : null}
 
         {open ? (
           <div className="chat-bot-panel" role="dialog" aria-label={`${name} shopping assistant`}>

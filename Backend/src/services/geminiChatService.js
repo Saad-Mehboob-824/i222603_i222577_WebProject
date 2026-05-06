@@ -2,6 +2,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { Product } from '../models/Product.js';
+import { Category } from '../models/Category.js';
 
 const svcDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -9,7 +11,7 @@ const svcDir = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
 
 function shopName() {
-  return (process.env.MAIL_BRAND_NAME || process.env.CHAT_BOT_SHOP_NAME || 'GreenBasket').trim();
+  return (process.env.MAIL_BRAND_NAME || process.env.CHAT_BOT_SHOP_NAME || 'ProGet').trim();
 }
 
 function normalizeGeminiApiKey(raw) {
@@ -35,9 +37,8 @@ function resolveGeminiApiKey() {
   );
 }
 
-function buildSystemInstruction() {
-  const custom = process.env.GEMINI_SYSTEM_PROMPT_APPEND?.trim();
-  const base = `You are a friendly, knowledgeable shopping assistant for "${shopName()}", an online grocery and retail store focused on Pakistani customers where relevant.
+function defaultSystemPrompt() {
+  return `You are a friendly, knowledgeable shopping assistant for "${shopName()}", an online grocery and retail store focused on Pakistani customers where relevant.
 
 Help customers with:
 • Finding products and categories, meal ideas, and general grocery tips
@@ -47,8 +48,49 @@ Rules (strict):
 • Never ask for passwords, OTPs, bank or card numbers, CNIC, or wallet PINs. Never pretend you can access their account.
 • Do not invent real-time stock levels, exact prices, or delivery dates—tell users to check the product pages and checkout for current details.
 • Keep answers concise unless the shopper asks for more detail.
-• If unsure, say you are not certain and suggest they contact support via the site's contact/help options.${custom ? `\n\nAdditional guidance from the merchant:\n${custom}` : ''}`;
-  return base;
+• If unsure, say you are not certain and suggest they contact support via the site's contact/help options.`;
+}
+
+async function buildCatalogAppendix() {
+  const [categories, products] = await Promise.all([
+    Category.find({ isActive: true })
+      .sort({ sortOrder: 1, name: 1 })
+      .select('name slug')
+      .lean()
+      .limit(40),
+    Product.find({ isActive: true })
+      .sort({ createdAt: -1 })
+      .select('name slug basePrice unit brand categoryId')
+      .populate({ path: 'categoryId', select: 'name', options: { lean: true } })
+      .lean()
+      .limit(80),
+  ]);
+
+  const categoryLines = categories.map((c) => `- ${c.name} (${c.slug})`);
+  const productLines = products.map((p) => {
+    const categoryName = p.categoryId?.name || 'Uncategorized';
+    const price = Number.isFinite(Number(p.basePrice)) ? Number(p.basePrice) : null;
+    const unit = p.unit?.trim() ? ` / ${p.unit.trim()}` : '';
+    const brand = p.brand?.trim() ? ` | Brand: ${p.brand.trim()}` : '';
+    const priceInfo = price != null ? `PKR ${price}${unit}` : `price unavailable${unit}`;
+    return `- ${p.name} (${p.slug}) | Category: ${categoryName} | ${priceInfo}${brand}`;
+  });
+
+  return `Current active catalog snapshot (for factual grounding; if any mismatch, tell shopper to verify on product page):
+
+Categories:
+${categoryLines.length ? categoryLines.join('\n') : '- No active categories found'}
+
+Products:
+${productLines.length ? productLines.join('\n') : '- No active products found'}`;
+}
+
+async function buildSystemInstruction() {
+  const basePrompt = process.env.GEMINI_SYSTEM_PROMPT?.trim() || defaultSystemPrompt();
+  const custom = process.env.GEMINI_SYSTEM_PROMPT_APPEND?.trim();
+  const catalog = await buildCatalogAppendix();
+
+  return [basePrompt, custom ? `Additional guidance from merchant:\n${custom}` : '', catalog].filter(Boolean).join('\n\n');
 }
 
 /** Deduped ordered list: env model first, then defaults (Google shut down gemini-1.5-*). */
@@ -74,9 +116,10 @@ function isLikelyStaleModel404(err) {
 }
 
 async function chatOnce(genAI, modelId, normalized, lastUserContent, maxOutputTokens, temperature) {
+  const systemInstruction = await buildSystemInstruction();
   const model = genAI.getGenerativeModel({
     model: modelId,
-    systemInstruction: buildSystemInstruction(),
+    systemInstruction,
     generationConfig: {
       maxOutputTokens,
       temperature,
