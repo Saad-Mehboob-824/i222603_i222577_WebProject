@@ -1,7 +1,7 @@
 # ProGet Web Project
 
 <p align="center">
-  <img src="Frontend/assets/Logo.png" alt="ProGet logo" width="220" />
+  <img src="Frontend/src/assets/Logo.png" alt="ProGet logo" width="220" />
 </p>
 
 Full-stack e-commerce project with a React + Vite frontend and a Node.js + Express + MongoDB backend.
