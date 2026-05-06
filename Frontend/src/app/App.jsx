@@ -11,6 +11,12 @@ import WishlistPage from '../Feature/Wishlist/pages/WishlistPage/WishlistPage.js
 import OrdersPage from '../Feature/Orders/pages/OrdersPage/OrdersPage.jsx';
 import LoginPage from '../Feature/Login/pages/LoginPage/LoginPage.jsx';
 import SignupPage from '../Feature/Signup/pages/SignupPage/SignupPage.jsx';
+import AdminLayout from '../Feature/Admin/AdminLayout.jsx';
+import AdminDashboardPage from '../Feature/Admin/pages/AdminDashboardPage/AdminDashboardPage.jsx';
+import AdminProductsPage from '../Feature/Admin/pages/AdminProductsPage/AdminProductsPage.jsx';
+import AdminCategoriesPage from '../Feature/Admin/pages/AdminCategoriesPage/AdminCategoriesPage.jsx';
+import AdminOrdersPage from '../Feature/Admin/pages/AdminOrdersPage/AdminOrdersPage.jsx';
+import AdminUsersPage from '../Feature/Admin/pages/AdminUsersPage/AdminUsersPage.jsx';
 import { getDefaultVariant, normalizeCartItems } from '../Feature/Checkout/lib/cart.js';
 import '../App.css';
 
@@ -450,6 +456,17 @@ export default function App() {
           <Route path="/login" element={<LoginPage token={token} onLogin={saveAuth} />} />
 
           <Route path="/signup" element={<SignupPage token={token} onLogin={saveAuth} />} />
+
+          <Route
+            path="/admin/*"
+            element={<AdminLayout authUser={auth?.user} />}
+          >
+            <Route index element={<AdminDashboardPage token={token} />} />
+            <Route path="products" element={<AdminProductsPage token={token} />} />
+            <Route path="categories" element={<AdminCategoriesPage token={token} />} />
+            <Route path="orders" element={<AdminOrdersPage token={token} />} />
+            <Route path="users" element={<AdminUsersPage token={token} />} />
+          </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

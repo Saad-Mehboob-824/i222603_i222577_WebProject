@@ -126,6 +126,23 @@ export default function Navbar({
             </button>
           )}
 
+          {authUser?.role === 'admin' ? (
+            <button
+              type="button"
+              className="topbar-icon-btn"
+              onClick={() => navigate('/admin')}
+              aria-label="Admin dashboard"
+              title="Admin"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3 7h7v7H3z" />
+                <path d="M14 3h7v7h-7z" />
+                <path d="M14 14h7v7h-7z" />
+                <path d="M3 14h7v7H3z" />
+              </svg>
+            </button>
+          ) : null}
+
           <button
             type="button"
             className="topbar-icon-btn"
@@ -216,6 +233,12 @@ export default function Navbar({
           Checkout{' '}
           {cartCount > 0 ? <span className="drawer-count">{cartCount}</span> : null}
         </button>
+
+        {authUser?.role === 'admin' ? (
+          <button type="button" className="drawer-link" onClick={() => go('/admin')}>
+            Admin dashboard
+          </button>
+        ) : null}
 
         <p className="drawer-section-label">Account</p>
         {authUser ? (

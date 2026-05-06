@@ -67,4 +67,34 @@ export const api = {
   getReviewsForProduct: (productId) =>
     request(`/api/reviews/product/${encodeURIComponent(productId)}`),
   createReview: (token, body) => request('/api/reviews', { method: 'POST', token, body }),
+
+  adminGetProducts: (token, { page = 1, limit = 100, isActive } = {}) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (isActive !== undefined) params.set('isActive', String(isActive));
+    return request(`/api/admin/products?${params.toString()}`, { token });
+  },
+  adminGetProduct: (token, id) => request(`/api/admin/products/${encodeURIComponent(id)}`, { token }),
+  adminCreateProduct: (token, body) => request('/api/admin/products', { method: 'POST', token, body }),
+  adminUpdateProduct: (token, id, body) => request(`/api/admin/products/${encodeURIComponent(id)}`, { method: 'PATCH', token, body }),
+  adminDeleteProduct: (token, id) => request(`/api/admin/products/${encodeURIComponent(id)}`, { method: 'DELETE', token }),
+
+  adminGetCategories: (token, { page = 1, limit = 100, isActive } = {}) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (isActive !== undefined) params.set('isActive', String(isActive));
+    return request(`/api/admin/categories?${params.toString()}`, { token });
+  },
+  adminCreateCategory: (token, body) => request('/api/admin/categories', { method: 'POST', token, body }),
+  adminUpdateCategory: (token, id, body) => request(`/api/admin/categories/${encodeURIComponent(id)}`, { method: 'PATCH', token, body }),
+  adminDeleteCategory: (token, id) => request(`/api/admin/categories/${encodeURIComponent(id)}`, { method: 'DELETE', token }),
+
+  adminListOrders: (token, { page = 1, limit = 100 } = {}) =>
+    request(`/api/admin/orders?page=${page}&limit=${limit}`, { token }),
+  adminPatchOrder: (token, id, body) => request(`/api/admin/orders/${encodeURIComponent(id)}`, { method: 'PATCH', token, body }),
+
+  adminListUsers: (token, { page = 1, limit = 100, role } = {}) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (role) params.set('role', role);
+    return request(`/api/users?${params.toString()}`, { token });
+  },
+  adminPatchUser: (token, id, body) => request(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', token, body }),
 };
